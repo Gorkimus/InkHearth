@@ -24,6 +24,7 @@ import { hashPassword } from '../server/auth.js';
 import { assertFetchableUrl } from '../server/url-guard.js';
 import { mergeUnified } from '../server/search-merge.js';
 import { pickSeries } from '../server/metadata/hardcover-import.js';
+import { parseFilenameMeta } from '../server/bookbridge/sync.js';
 
 // SMOKE_BASE lets the suite target the staging environment (port 3223) —
 // against a fresh copy of production data there, without stopping prod.
@@ -1775,6 +1776,62 @@ try {
     liveDb.prepare('DELETE FROM kosync_links WHERE user_id=?').run(adminId);
   }
   console.log('koreader kosync OK');
+
+  // ---- bookbridge read-only sync ----
+  {
+    const m1 = parseFilenameMeta('/books/Project Hail Mary - Andy Weir.epub');
+    if (!m1 || m1.title !== 'Project Hail Mary' || m1.author !== 'Andy Weir') {
+      throw new Error(`parseFilenameMeta failed: ${JSON.stringify(m1)}`);
+    }
+    const m2 = parseFilenameMeta('Dune.kepub.epub');
+    if (!m2 || m2.title !== 'Dune' || m2.author !== null) {
+      throw new Error(`parseFilenameMeta kepub failed: ${JSON.stringify(m2)}`);
+    }
+    // Endpoint is always reachable (configured: false when BOOKBRIDGE_DB_PATH is unset).
+    const bbState = await call('/bookbridge/link');
+    if (typeof bbState.configured !== 'boolean' || !Array.isArray(bbState.users)) {
+      throw new Error(`bookbridge /link shape wrong: ${JSON.stringify(bbState)}`);
+    }
+    // When the test server was booted with BOOKBRIDGE_DB_PATH, run the full
+    // end-to-end link → sync → skip-aligned → auto-match → finish → pending → idempotency flow.
+    if (bbState.configured && process.env.SMOKE_BOOKBRIDGE_USER) {
+      const bbBook = (await call('/books', { title: 'Smoke BB Unaligned', author: 'A. Author' })).book;
+      created.push(bbBook.id);
+      const bbFin = (await call('/books', { title: 'Smoke BB Finished', author: 'B. Writer' })).book;
+      created.push(bbFin.id);
+      const bbMan = (await call('/books', { title: 'Smoke BB Manual', author: 'C. Reader' })).book;
+      created.push(bbMan.id);
+
+      await call('/bookbridge/link', { username: process.env.SMOKE_BOOKBRIDGE_USER, include_aligned: false }, 'POST');
+      const r1 = await waitForJob((await call('/bookbridge/sync', {}, 'POST')).id);
+      if (r1.status !== 'done') throw new Error(`bookbridge_sync failed: ${JSON.stringify(r1)}`);
+      const res1 = r1.result || {};
+      if (res1.candidates !== 3 || res1.reading_opened !== 1 || res1.finished !== 1 || res1.pending !== 1) {
+        throw new Error(`bookbridge_sync counts unexpected: ${JSON.stringify(res1)}`);
+      }
+      const evRead = liveDb.prepare("SELECT percent FROM events WHERE book_id=? AND user_id=? AND status='reading'").get(bbBook.id, adminId);
+      if (!evRead || evRead.percent !== 42) throw new Error(`bb reading event wrong: ${JSON.stringify(evRead)}`);
+      const evDone = liveDb.prepare("SELECT status, finished_at FROM events WHERE book_id=? AND user_id=? AND status='finished'").get(bbFin.id, adminId);
+      if (!evDone || !evDone.finished_at) throw new Error(`bb finish event wrong: ${JSON.stringify(evDone)}`);
+
+      // Pending doc (no filename) is visible via /kosync/docs even without kosync_links.
+      const kdocs = await call('/kosync/docs');
+      const pend = kdocs.docs.find((d) => d.document === 'bb-smoke-pending-hash');
+      if (!pend || pend.book_id !== null) throw new Error(`bb pending doc missing from /kosync/docs: ${JSON.stringify(kdocs)}`);
+      const mapped = await call('/kosync/docs/' + encodeURIComponent('bb-smoke-pending-hash') + '/map', { book_id: bbMan.id }, 'POST');
+      if (!mapped.ok || !mapped.reading_opened) throw new Error(`bb pending map failed: ${JSON.stringify(mapped)}`);
+
+      // Second sync with unchanged DB is idempotent.
+      const r2 = await waitForJob((await call('/bookbridge/sync', {}, 'POST')).id);
+      if (r2.status !== 'done' || r2.result?.unchanged !== 3) {
+        throw new Error(`bookbridge_sync not idempotent: ${JSON.stringify(r2)}`);
+      }
+
+      await call('/bookbridge/link', {}, 'DELETE');
+      liveDb.prepare('DELETE FROM kosync_docs WHERE user_id=?').run(adminId);
+    }
+  }
+  console.log('bookbridge sync OK');
 
   // Locked-out device pairing: a signed-out device asks, a signed-in device
   // (same member, or the admin) approves by matching the code, and the

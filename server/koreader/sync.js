@@ -91,7 +91,7 @@ const ensureBook = async (uid, document, meta) => {
 // Account page.
 const upsertDoc = db.prepare(`INSERT INTO kosync_docs
   (user_id, document, book_id, title_hint, author_hint, last_percentage, last_progress, device, updated_at)
-  VALUES (?,?,?,?,?,?,?,?, datetime('now'))
+  VALUES (?,?,?,?,?,?,?,?,?)
   ON CONFLICT(user_id, document) DO UPDATE SET
     last_percentage=excluded.last_percentage, last_progress=excluded.last_progress,
     device=excluded.device, updated_at=excluded.updated_at,
@@ -105,15 +105,21 @@ const getDoc = (uid, document) =>
 const setDocBook = (uid, document, bookId) =>
   db.prepare('UPDATE kosync_docs SET book_id=? WHERE user_id=? AND document=?').run(bookId, uid, document);
 
+const sqliteUtc = (d) => d.toISOString().slice(0, 19).replace('T', ' ');
+
 // authors arrives as a string or an array (the plugin sends doc_props
 // verbatim); findBookByTitle wants the string form.
 const authorOf = (metadata) =>
   Array.isArray(metadata?.authors) ? metadata.authors.join(', ') : (metadata?.authors || null);
 
 // Fold one observation into the member's shelf. `observedAt` is the push
-// time (live) or the stored updated_at (a pending doc mapped later).
-// Returns what happened, for the route's logs and the smoke pins.
-export async function foldKosyncPush(uid, push, observedAt = new Date()) {
+// time (live) or the stored updated_at (a pending doc mapped later, or a
+// BookBridge pull). `opts.autoCreate` defaults to true (direct KOReader
+// pushes with metadata); BookBridge sync passes false so filename-guessed
+// unknowns park as pending for one-click mapping instead of minting messy
+// titles. Returns what happened, for the route's logs and the smoke pins.
+export async function foldKosyncPush(uid, push, observedAt = new Date(), opts = {}) {
+  const { autoCreate = true } = opts;
   const metadata = push.metadata && typeof push.metadata === 'object' ? push.metadata : {};
   const fresh = Date.now() - observedAt.getTime() <= STALE_MS;
   const date = fresh ? localDate(observedAt) : null;
@@ -121,18 +127,24 @@ export async function foldKosyncPush(uid, push, observedAt = new Date()) {
   upsertDoc.run(uid, push.document, null,
     metadata.title || metadata.filename || null,
     authorOf(metadata) || null,
-    push.percentage, push.progress || null, push.device || null);
+    push.percentage, push.progress || null, push.device || null,
+    sqliteUtc(observedAt));
   touchLink.run(uid);
 
   let doc = getDoc(uid, push.document);
   let bookId = doc?.book_id ?? null;
 
-  // Resolve: mapped → shelf title match → auto-create. Without metadata and
-  // without a mapping this push stays a pending document (position only).
+  // Resolve: mapped → shelf title match → optional auto-create. Without
+  // metadata (or without a shelf match when autoCreate is false) this push
+  // stays a pending document (position + hints only).
   if (!bookId && metadata.title) {
     const hit = findBookByTitle(uid, { title: metadata.title, author: authorOf(metadata) });
-    bookId = hit ? hit.id : await ensureBook(uid, push.document, { title: metadata.title, author: authorOf(metadata) });
-    setDocBook(uid, push.document, bookId);
+    if (hit) {
+      bookId = hit.id;
+    } else if (autoCreate) {
+      bookId = await ensureBook(uid, push.document, { title: metadata.title, author: authorOf(metadata) });
+    }
+    if (bookId) setDocBook(uid, push.document, bookId);
   }
   if (!bookId) return { pending: true };
 

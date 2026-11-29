@@ -167,6 +167,11 @@ router.get('/admin/overview', requireAdmin, (req, res) => {
     FROM abs_links a JOIN users u ON u.id = a.user_id`)
     .all();
 
+  const bookbridge = db.prepare(`
+    SELECT b.user_id, u.name, b.bookbridge_username, b.last_synced_at, b.last_error, b.created_at
+    FROM bookbridge_links b JOIN users u ON u.id = b.user_id`)
+    .all();
+
   const health = {
     books: count('SELECT COUNT(*) n FROM books'),
     events: count('SELECT COUNT(*) n FROM events'),
@@ -178,6 +183,7 @@ router.get('/admin/overview', requireAdmin, (req, res) => {
   const integrations = {
     hardcover: { configured: hardcoverEnabled(), ...hcHealthSummary() },
     abs: Boolean(config.abs?.url && config.abs?.token),
+    bookbridge: Boolean(config.bookbridge?.dbPath),
     llm: Boolean((process.env.LLM_API_KEY || '') !== '' || db.prepare("SELECT COUNT(*) n FROM users WHERE llm_api_key IS NOT NULL").get().n > 0),
   };
 
@@ -196,6 +202,7 @@ router.get('/admin/overview', requireAdmin, (req, res) => {
     jobs,
     kobo,
     abs,
+    bookbridge,
     health,
     integrations,
     backups: { count: backups.length, newest: backups[0]?.name || null, bytes: backups.reduce((s, b) => s + b.bytes, 0) },
@@ -220,13 +227,15 @@ router.post('/admin/jobs/clear', requireAdmin, (req, res) => {
   res.json({ ok: true, cleared: info.changes });
 });
 
-// POST /api/admin/links/clear-error { kind: 'kobo'|'abs', user_id } — wipe a
-// stale sync error from the integrations table by hand. Errors self-clear on
-// the next successful sync; this just tidies a row the admin has already
-// investigated.
+// POST /api/admin/links/clear-error { kind: 'kobo'|'abs'|'bookbridge', user_id } —
+// wipe a stale sync error from the integrations table by hand. Errors
+// self-clear on the next successful sync; this just tidies a row the admin
+// has already investigated.
 router.post('/admin/links/clear-error', requireAdmin, (req, res) => {
-  const kind = req.body?.kind === 'kobo' ? 'kobo_links' : req.body?.kind === 'abs' ? 'abs_links' : null;
-  if (!kind) return res.status(400).json({ error: 'kind must be "kobo" or "abs"' });
+  const kind = req.body?.kind === 'kobo' ? 'kobo_links'
+    : req.body?.kind === 'abs' ? 'abs_links'
+      : req.body?.kind === 'bookbridge' ? 'bookbridge_links' : null;
+  if (!kind) return res.status(400).json({ error: 'kind must be "kobo", "abs", or "bookbridge"' });
   const info = db.prepare(`UPDATE ${kind} SET last_error=NULL WHERE user_id=?`)
     .run(req.body?.user_id);
   if (!info.changes) return res.status(404).json({ error: 'no such link' });

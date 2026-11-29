@@ -181,7 +181,8 @@ r.post('/creds', (req, res) => {
 r.get('/docs', (req, res) => {
   const uid = currentUserId();
   const link = db.prepare('SELECT * FROM kosync_links WHERE user_id=?').get(uid);
-  const docs = link ? db.prepare(`
+  const bbLink = db.prepare('SELECT 1 FROM bookbridge_links WHERE user_id=?').get(uid);
+  const docs = (link || bbLink) ? db.prepare(`
     SELECT d.document, d.book_id, d.title_hint, d.author_hint, d.last_percentage,
            d.last_progress, d.device, d.updated_at, b.title AS book_title
     FROM kosync_docs d LEFT JOIN books b ON b.id = d.book_id

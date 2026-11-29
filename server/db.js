@@ -1069,6 +1069,22 @@ CREATE TABLE IF NOT EXISTS kosync_docs (
   PRIMARY KEY (user_id, document)
 );`),
   },
+  {
+    version: 61,
+    // Read-only BookBridge SQLite sync — lets members pull unaligned ebook
+    // progress (KOReader, CrossPoint, etc.) stored in BookBridge's database
+    // without modifying device sync settings or duplicating aligned combos.
+    up: () => db.exec(`
+CREATE TABLE IF NOT EXISTS bookbridge_links (
+  user_id             INTEGER PRIMARY KEY REFERENCES users(id),
+  bookbridge_user_id  INTEGER,
+  bookbridge_username TEXT NOT NULL,
+  include_aligned     INTEGER NOT NULL DEFAULT 0,
+  last_synced_at      TEXT,
+  last_error          TEXT,
+  created_at          TEXT NOT NULL DEFAULT (datetime('now'))
+);`),
+  },
 ];
 
 function addColumnIfMissing(table, column, decl) {

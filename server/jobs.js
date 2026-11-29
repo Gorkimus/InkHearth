@@ -12,6 +12,7 @@ import { runRecommendations } from './recommendations/generate.js';
 import { runKoboSync } from './kobo/sync.js';
 import { runBookRefresh } from './imports/book-refresh.js';
 import { runAbsSync } from './abs/sync.js';
+import { runBookBridgeSync } from './bookbridge/sync.js';
 
 export const runners = {
   kobo_import: (payload, report, uid, token) => runLibraryImport({ uid, provider: 'kobo', ...payload }, report, token),
@@ -26,6 +27,7 @@ export const runners = {
   kobo_sync: (payload, report, uid) => runKoboSync(payload, report, uid),
   book_refresh: (payload, report, uid) => runBookRefresh(payload, report, uid),
   abs_sync: (payload, report, uid, token) => runAbsSync(payload, report, uid, token),
+  bookbridge_sync: (payload, report, uid, token) => runBookBridgeSync(payload, report, uid, token),
 };
 
 let pumping = false;

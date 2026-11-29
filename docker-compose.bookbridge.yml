@@ -1,0 +1,15 @@
+# Overlay for households running BookBridge on the same Docker host.
+# Mounts BookBridge's /data directory read-only so InkHearth can pull
+# unaligned KOSync ebook progress (KOReader, CrossPoint, etc.) without
+# modifying devices or BookBridge itself.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.bookbridge.yml up -d --build
+#
+# Set BOOKBRIDGE_DATA_DIR in .env (or your shell) to your BookBridge data
+# folder on the host (the folder containing database.db).
+services:
+  booktracker:
+    environment:
+      - BOOKBRIDGE_DB_PATH=/bookbridge-data/database.db
+    volumes:
+      - ${BOOKBRIDGE_DATA_DIR:-../bookbridge/data}:/bookbridge-data:ro

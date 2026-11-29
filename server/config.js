@@ -90,6 +90,17 @@ export const config = {
     linkAllowlist: (process.env.ABS_LINK_ALLOWLIST || env.ABS_LINK_ALLOWLIST || '')
       .split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean),
   },
+  bookbridge: {
+    // Path to BookBridge's SQLite database (typically a read-only mount, e.g.
+    // /bookbridge-data/database.db). Empty = feature disabled / hidden in UI.
+    dbPath: (process.env.BOOKBRIDGE_DB_PATH || env.BOOKBRIDGE_DB_PATH || '').trim(),
+    // Hours between automatic pulls; defaults to abs.syncHours so both run on
+    // the same cadence. 0 keeps it manual-only via "Sync now".
+    syncHours: Number(
+      process.env.BOOKBRIDGE_SYNC_HOURS || env.BOOKBRIDGE_SYNC_HOURS
+      || process.env.ABS_SYNC_HOURS || env.ABS_SYNC_HOURS || 1
+    ),
+  },
   // Timezone reading streaks count days in — the server's local zone (IANA
   // name), not the container's UTC, so an 11pm touch counts for that evening
   // rather than the next UTC day. Event storage stays UTC (datetime('now'));

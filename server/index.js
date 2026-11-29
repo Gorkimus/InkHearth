@@ -20,6 +20,7 @@ import notificationsRouter from './routes/notifications.js';
 import pollsRouter from './routes/polls.js';
 import authRouter from './routes/auth.js';
 import kosyncRouter from './routes/kosync.js';
+import bookbridgeRouter from './routes/bookbridge.js';
 import avatarRouter from './routes/avatar.js';
 import coverProxyRouter from './routes/cover-proxy.js';
 import { failOrphanedJobs, createJob } from './jobs.js';
@@ -77,6 +78,7 @@ app.use('/', coverProxyRouter);
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 app.use('/api/kosync', kosyncRouter);
+app.use('/api/bookbridge', bookbridgeRouter);
 app.use('/api', booksRouter);
 app.use('/api', statsRouter);
 app.use('/api', adminRouter);
@@ -186,6 +188,30 @@ if (absSyncHours > 0) {
       }
     } catch (err) {
       console.error(`[${new Date().toISOString()}] abs auto-sync enqueue failed:`, err.message);
+    }
+  }, 30 * 60 * 1000).unref();
+}
+
+// Per-member BookBridge links: reads unaligned ebook progress from the
+// read-only BookBridge SQLite mount on the same 30-min check clock.
+// BOOKBRIDGE_SYNC_HOURS=0 keeps it manual-only ("Sync now").
+const bbSyncHours = config.bookbridge.syncHours;
+if (config.bookbridge.dbPath && bbSyncHours > 0) {
+  setInterval(() => {
+    try {
+      const due = db.prepare(`
+        SELECT user_id FROM bookbridge_links
+        WHERE (last_synced_at IS NULL AND last_error IS NULL)
+           OR last_synced_at < datetime('now', ?)`)
+        .all(`-${bbSyncHours} hours`);
+      for (const { user_id } of due) {
+        const busy = db.prepare(
+          "SELECT 1 FROM jobs WHERE kind='bookbridge_sync' AND user_id=? AND status IN ('queued','running')")
+          .get(user_id);
+        if (!busy) createJob(user_id, 'bookbridge_sync', {});
+      }
+    } catch (err) {
+      console.error(`[${new Date().toISOString()}] bookbridge auto-sync enqueue failed:`, err.message);
     }
   }, 30 * 60 * 1000).unref();
 }

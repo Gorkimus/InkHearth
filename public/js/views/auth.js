@@ -254,6 +254,7 @@ async function accountView() {
   const prefs = await api('/account/prefs');
   const theme = ['classic', 'custom'].includes(prefs.theme) ? prefs.theme : 'warm';
   const abs = await api('/abs/link').catch(() => ({ link: null }));
+  const bb = await api('/bookbridge/link').catch(() => ({ configured: false, link: null, users: [] }));
   const kos = await api('/kosync/docs').catch(() => ({ connected: false, last_push_at: null, docs: [] }));
   view.innerHTML = `
     <h1>Account</h1>
@@ -430,6 +431,43 @@ async function accountView() {
       </div>
       <div class="muted small" id="a-abs-msg" style="margin-top:8px"></div>
     </div>
+    ${bb.configured ? `
+    <div class="card" style="margin-top:14px">
+      <h3 style="margin-top:0">🌉 BookBridge — sync unaligned ebooks</h3>
+      ${bb.error ? `<div class="muted small" style="color:var(--t-d);margin-bottom:8px">${esc(bb.error)}</div>` : ''}
+      ${bb.link ? `
+      <div class="muted small" style="margin-bottom:10px">
+        Linked to BookBridge user <b>${esc(bb.link.bookbridge_username)}</b>
+        (${bb.link.include_aligned ? 'all KOSync books' : 'unaligned ebooks only'}).
+        ${bb.link.last_synced_at ? `Last synced ${esc(bb.link.last_synced_at)}.` : 'Never synced yet.'}
+        ${bb.link.last_error ? `<span style="color:var(--t-d)">Last error: ${esc(bb.link.last_error)}</span>` : ''}
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <button class="btn" id="a-bb-sync">🔄 Sync now</button>
+        <button class="btn danger" id="a-bb-unlink">Unlink</button>
+        <span class="muted small">pulls unaligned KOSync progress from BookBridge automatically — your devices stay pointed at BookBridge</span>
+      </div>
+      <div id="a-bb-pending" style="margin-top:8px"></div>` : `
+      <div class="muted small" style="margin-bottom:10px">Already pointing KOReader or CrossPoint at BookBridge? Link your
+      BookBridge user here and InkHearth will pull your unaligned ebook progress automatically while skipping combos that
+      Audiobookshelf already tracks.</div>`}
+      <div class="form-grid" style="margin-top:10px">
+        <div class="field"><label>BookBridge user</label>
+          <select id="a-bb-user">
+            <option value="">— pick your BookBridge user —</option>
+            ${(bb.users || []).map((u) => `<option value="${esc(u.username)}" ${bb.link?.bookbridge_username === u.username ? 'selected' : ''}>${esc(u.username)}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <label class="muted small" style="display:flex;gap:8px;align-items:center;margin:8px 0">
+        <input type="checkbox" id="a-bb-aligned" ${bb.link?.include_aligned ? 'checked' : ''}>
+        Also include aligned audiobook+ebook combos (leave off if Audiobookshelf already syncs them)
+      </label>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:4px">
+        <button class="btn" id="a-bb-link">${bb.link ? 'Update link' : 'Link'}</button>
+      </div>
+      <div class="muted small" id="a-bb-msg" style="margin-top:8px"></div>
+    </div>` : ''}
     <div class="card" style="margin-top:14px">
       <h3 style="margin-top:0">📖 KOReader — sync your reading</h3>
       <div class="muted small" id="a-kos-status" style="margin:4px 0 10px">${
@@ -769,6 +807,48 @@ async function accountView() {
     }
   });
 
+  // BookBridge read-only SQLite sync: link a BookBridge user, trigger manual
+  // sync, or unlink. Pending unaligned documents share the kosync_docs mapper.
+  $('#a-bb-link')?.addEventListener('click', async () => {
+    const msg = $('#a-bb-msg');
+    const username = $('#a-bb-user')?.value || '';
+    const include_aligned = Boolean($('#a-bb-aligned')?.checked);
+    if (!username) { msg.textContent = 'Pick a BookBridge user first.'; return; }
+    try {
+      await api('/bookbridge/link', { method: 'POST', body: { username, include_aligned } });
+      toast(`Linked to BookBridge (${username})`);
+      accountView();
+    } catch (err) { msg.textContent = err.message; }
+  });
+  $('#a-bb-unlink')?.addEventListener('click', async () => {
+    if (!confirm('Unlink BookBridge sync? Your books and entries stay — only automatic syncing stops.')) return;
+    await api('/bookbridge/link', { method: 'DELETE' });
+    toast('BookBridge unlinked');
+    accountView();
+  });
+  $('#a-bb-sync')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = 'Syncing…';
+    try {
+      const { id } = await api('/bookbridge/sync', { method: 'POST' });
+      let job = null;
+      for (let i = 0; i < 200; i++) {
+        job = await api('/jobs/' + id);
+        if (job.status === 'done' || job.status === 'error') break;
+        await new Promise((r) => setTimeout(r, 600));
+      }
+      if (!job || job.status === 'error') throw new Error(job?.error || 'sync timed out');
+      const r = job.result || {};
+      toast(`BookBridge sync done — ${(r.reading_opened || 0) + (r.reading_updated || 0)} in progress, ${r.finished || 0} finished${r.pending ? `, ${r.pending} unrecognized` : ''}`, 6000);
+      accountView();
+    } catch (err) {
+      toast(err.message, 5000);
+      btn.disabled = false;
+      btn.textContent = '🔄 Sync now';
+    }
+  });
+
   // KOReader sync: mint the one-time key, map unrecognized documents, forget
   // or disconnect. The raw key appears exactly once (invite-link rules) —
   // losing it means Regenerate, which kills the old key instantly.
@@ -794,8 +874,8 @@ async function accountView() {
   };
 
   const renderKosPending = async () => {
-    const box = $('#a-kos-pending');
-    if (!box || !kos.connected) return;
+    const box = kos.connected ? $('#a-kos-pending') : (bb.link ? $('#a-bb-pending') : null);
+    if (!box) return;
     const pending = kos.docs.filter((d) => !d.book_id);
     if (!pending.length) { box.innerHTML = ''; return; }
     let books = [];
