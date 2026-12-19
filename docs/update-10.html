@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>InkHearth — Updates 5.23 → 5.42 · Page Turner</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; background:#171310; color:#ece5da; font:16px/1.65 -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 40px 28px 80px; }
+  h1 { font-size: 34px; margin: 0 0 4px; color:#f5ead9; }
+  .badge { display:inline-block; background:#e8964b; color:#22160a; border-radius:999px; padding:3px 14px; font-size:13px; font-weight:700; letter-spacing:.04em; }
+  .date { color:#a89880; margin: 10px 0 26px; }
+  .lead { font-size: 18px; color:#dccfba; border-left:3px solid #e8964b; padding-left:14px; margin: 0 0 34px; font-style: italic; }
+  h2 { font-size: 22px; margin: 44px 0 12px; padding-bottom: 8px; border-bottom: 1px solid #2b2318; color:#f0e3cd; }
+  h2 .u { color:#a89880; font-size: 14px; font-weight: 400; float: right; margin-top: 6px; }
+  ul { margin: 8px 0; padding-left: 22px; }
+  li { margin: 7px 0; }
+  li::marker { color:#e8964b; }
+  strong { color:#fff; }
+  em { color:#e8b878; font-style: normal; }
+  .footer { margin-top: 50px; padding-top: 18px; border-top: 1px solid #2b2318; color:#a89880; font-size: 14px; }
+  a { color:#e8964b; text-decoration: none; } a:hover { text-decoration: underline; }
+</style>
+</head><body><div class="wrap">
+<span class="badge">UPDATES 5.23 → 5.42</span>
+<h1>📖 InkHearth — "Page Turner"</h1>
+<div class="date">November 30, 2026 · all of it already live — refresh your tab and you're on the latest</div>
+<p class="lead">Twenty updates rolled into one letter: physical page-number tracking, live KOReader and BookBridge sync, Discord reading announcements, custom palettes and covers, series-collapsed TBRs, and Goodreads &amp; Markdown exports.</p>
+
+<h2>📖 By the page &amp; cleaner Reading together <span class="u">5.42 · Nov 30</span></h2>
+<ul>
+  <li><strong>Track physical reads by page number.</strong> Under <em>Account → Style → Reading progress</em>, switch between <em>% Percent</em> and <em>📖 Pages</em>. Type the page you're on and your dashboard shows <em>x / y pages (Z%)</em> with exact pages left while updating the progress bar automatically — audiobooks and books without a page count still use percentages, and everyone else still sees percentages.</li>
+  <li><strong>Cleaner Reading together.</strong> Paused books and reads untouched for more than 30 days step out of the <em>Reading together</em> strip (they stay on your own dashboard hero so you can Resume, Finish, or DNF anytime), and active reads sort by most recently updated first.</li>
+</ul>
+
+<h2>📱 KOReader &amp; BookBridge sync <span class="u">5.39 – 5.42 · Nov 25 – 30</span></h2>
+<ul>
+  <li><strong>Built-in KOReader progress sync.</strong> <em>Account → KOReader</em> gives you a server address, username, and one-time key for KOReader's <em>Progress sync</em> plugin. Turn on <em>Send document metadata</em> in <em>Tools → Progress sync</em> and books match themselves (or auto-create with covers, page counts, and genres pulled automatically); older builds can map books once under <em>Unrecognized books</em>. Live starts and finishes announce to Discord too.</li>
+  <li><strong>Read-only BookBridge sync.</strong> Running BookBridge on the same server? Link your BookBridge user under <em>Account → BookBridge</em> to pull unaligned e-book progress automatically without touching your devices or duplicating Audiobookshelf combos.</li>
+  <li><strong>Smarter re-reads &amp; Audiobookshelf sync.</strong> Finishing a re-read now closes the open card cleanly without re-dating your original finish; ABS sync adopts matching books already on your shelf instead of creating duplicates; and deleting an ABS-synced book keeps it deleted (undoable under <em>Account → Audiobookshelf</em>).</li>
+</ul>
+
+<h2>🏆 Filters, exports &amp; TBR polish <span class="u">5.30 – 5.38 · Nov 20 – 24</span></h2>
+<ul>
+  <li><strong>Filter everywhere.</strong> Library gains an <em>All authors</em> dropdown; the Tier board gains an <em>All genres</em> filter alongside author filtering (both own and member boards, and exports follow the filter).</li>
+  <li><strong>Collapse series in your TBR.</strong> Toggle <em>📚 Collapse series</em> to show only the next unread volume per series with a <em>+N queued</em> pill.</li>
+  <li><strong>Export your way.</strong> Tier boards and TBR queues now export as Markdown text (with one-click copy) alongside PNG images, tier exports display total word counts, and <em>Memory lane</em> can export your finished library back to a Goodreads CSV.</li>
+  <li><strong>Community invite links.</strong> Admins can mint multi-use invite links with a live claim counter alongside classic single-use links, and usernames are now enforced unique case-insensitively.</li>
+</ul>
+
+<h2>🔔 Discord crier, custom themes &amp; covers <span class="u">5.23 – 5.29 · Oct 17 – Nov 12</span></h2>
+<ul>
+  <li><strong>The town crier.</strong> Wire a Discord webhook to announce live starts and finishes (batched per reader for a minute so a finishing spree lands as one clean post). Clicking finish notifications in-app now opens the member's full book panel.</li>
+  <li><strong>Custom palettes &amp; covers.</strong> <em>Account → Style → 🎨 Custom</em> lets you build your own 7-slot colour palette with live preview, and every book panel has a <em>🖼 Different cover</em> picker (Hardcover editions, Audible, Google Books, Open Library, URL, or upload) that locks against future re-pulls.</li>
+  <li><strong>Home-first search &amp; complete series ladders.</strong> Unified search answers from your household's shelves first, series journeys fill in any volumes Hardcover misfiles, and finishing a book offers a one-tap <em>⭐ Rate it</em> prompt.</li>
+</ul>
+
+<div class="footer"><a href="index.html">← Back to InkHearth</a> · self-hosted · GPL-3.0 · your server, your data</div>
+</div></body></html>
